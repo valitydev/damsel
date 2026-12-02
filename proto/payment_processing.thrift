@@ -1628,11 +1628,11 @@ struct ComputedRoutingEntry {
 /** Вычисленный domain.RoutingTarget. */
 union ComputedRoutingTarget {
     1: domain.TerminalRef terminal
-    2: ComputedRoutingDelegate ruleset
+    2: ComputedRoutingTargetRuleset ruleset
 }
 
 /** Вычисленный domain.RoutingTarget.ruleset вместе со ссылкой на него. */
-struct ComputedRoutingDelegate {
+struct ComputedRoutingTargetRuleset {
     /** domain.RoutingTarget.ruleset. При выборе по пину элемент идентифицируется по ней. */
     1: required domain.RoutingRulesetRef ref
     2: required ComputedRoutingRuleset ruleset
