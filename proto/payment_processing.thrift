@@ -1606,7 +1606,8 @@ struct ProviderTerminal {
 
 /**
  * Вычисленный domain.RoutingRuleset: элементы entries с ложным условием (allowed)
- * отброшены, а ссылки на наборы правил делегатов рекурсивно раскрыты.
+ * отброшены, а RoutingRuleset, на которые ссылаются оставшиеся элементы
+ * (domain.RoutingTarget.ruleset), вычислены и вложены на любой глубине.
  */
 struct ComputedRoutingRuleset {
     1: required string name
@@ -1620,17 +1621,19 @@ struct ComputedRoutingEntry {
     2: optional i32 priority = domain.CANDIDATE_PRIORITY
     3: optional i32 weight = domain.CANDIDATE_WEIGHT
     4: optional domain.RoutingPin pin
-    5: required ComputedRoutingEntryValue value
+    5: required ComputedRoutingTarget target
     6: optional domain.RoutingAffinity affinity
 }
 
-union ComputedRoutingEntryValue {
-    1: domain.TerminalRef candidate
-    2: ComputedRoutingDelegate delegate
+/** Вычисленный domain.RoutingTarget. */
+union ComputedRoutingTarget {
+    1: domain.TerminalRef terminal
+    2: ComputedRoutingDelegate ruleset
 }
 
+/** Вычисленный domain.RoutingTarget.ruleset вместе со ссылкой на него. */
 struct ComputedRoutingDelegate {
-    /** Идентификатор исходного набора правил, в том числе для выбора по пину. */
+    /** domain.RoutingTarget.ruleset. При выборе по пину элемент идентифицируется по ней. */
     1: required domain.RoutingRulesetRef ref
     2: required ComputedRoutingRuleset ruleset
 }
@@ -1793,7 +1796,7 @@ service PartyManagement {
 
     /**
      * Deprecated: используется ComputeRouting. Не вычисляет RoutingRuleset,
-     * на которые ссылаются делегаты (RoutingDelegate.ruleset).
+     * на которые ссылаются элементы (domain.RoutingTarget.ruleset).
      */
     domain.RoutingRuleset ComputeRoutingRuleset (
         1: domain.RoutingRulesetRef ruleset_ref,
@@ -1805,8 +1808,10 @@ service PartyManagement {
         )
 
     /**
-     * Вычислить RoutingRuleset вместе с RoutingRuleset его делегатов на любой глубине.
-     * RoutingRuleset в entries, заданный через decisions, приводится к entries.
+     * Вычислить RoutingRuleset вместе с RoutingRuleset, на которые ссылаются его
+     * элементы (domain.RoutingTarget.ruleset), на любой глубине (см.
+     * ComputedRoutingRuleset). RoutingRuleset, заданный через decisions,
+     * приводится к entries.
      */
     ComputedRoutingRuleset ComputeRouting (
         1: domain.RoutingRulesetRef ruleset_ref,
