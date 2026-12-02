@@ -2591,22 +2591,73 @@ enum PaymentInstitutionRealm {
 
 struct RoutingRules {
     1: required RoutingRulesetRef policies
+    /**
+     * Запрещены все терминалы этого RoutingRuleset (RoutingTarget.terminal),
+     * включая терминалы RoutingRuleset, на которые ссылаются его элементы
+     * (RoutingTarget.ruleset), на любой глубине. Приоритет, вес, пин и привязка
+     * не учитываются.
+     */
     2: required RoutingRulesetRef prohibitions
 }
 
 struct RoutingRulesetRef { 1: required ObjectID id }
 
+/**
+ * Набор правил маршрутизации. Задаётся ровно одно из полей entries и decisions.
+ *
+ * После отбрасывания элементов с ложным условием (allowed) каждый терминал
+ * (RoutingTarget.terminal) встречается не больше одного раза в этом
+ * RoutingRuleset и в RoutingRuleset, на которые ссылаются его элементы
+ * (RoutingTarget.ruleset), на любой глубине: элемент с терминалом
+ * идентифицируется по терминалу, в том числе в привязке плательщика.
+ */
 struct RoutingRuleset {
     1: required string name
     2: optional string description
-    3: required RoutingDecisions decisions
+    4: optional list<RoutingEntry> entries
+
+    // Deprecated: используется entries
+    3: optional RoutingDecisions decisions
 }
 
+/** Deprecated: используется RoutingEntry. */
 union RoutingDecisions {
     1: list<RoutingDelegate> delegates
     2: list<RoutingCandidate> candidates
 }
 
+/**
+ * Элемент RoutingRuleset.entries: терминал или ссылка на другой RoutingRuleset
+ * (см. target).
+ *
+ * Маршрут выбирается среди элементов одного списка entries с истинным условием
+ * (allowed): по приоритету, затем по привязке плательщика (см. RoutingAffinity),
+ * затем по пину или весу. Если выбран элемент с target.ruleset, маршрут
+ * выбирается по тем же правилам среди элементов этого RoutingRuleset.
+ *
+ * При каскаде опробованные терминалы исключаются из выбора. Элемент
+ * с target.ruleset участвует в выборе, пока в этом RoutingRuleset остаются
+ * неопробованные терминалы.
+ */
+struct RoutingEntry {
+    1: optional string description
+    2: required Predicate allowed
+    3: optional i32 priority = CANDIDATE_PRIORITY
+    4: optional i32 weight = CANDIDATE_WEIGHT
+    5: optional RoutingPin pin
+    6: required RoutingTarget target
+    /** Настройка привязки к терминалу; задаётся только для target.terminal. */
+    7: optional RoutingAffinity affinity
+}
+
+/** Куда ведёт элемент RoutingRuleset.entries. */
+union RoutingTarget {
+    1: TerminalRef terminal
+    /** При выборе по пину элемент идентифицируется по этой ссылке. */
+    2: RoutingRulesetRef ruleset
+}
+
+/** Deprecated: используется RoutingEntry. */
 struct RoutingDelegate {
     1: optional string description
     2: required Predicate allowed
@@ -2628,15 +2679,30 @@ struct RoutingPin {
 /**
  * Привязка плательщика к терминалу.
  *
- * Плательщик идентифицируется по email через Customer. Терминал, через который
- * прошёл первый успешный платёж, запоминается, и в последующих платежах имеет
- * преимущество перед приоритетом и весом кандидатов, пока доступен.
- * Настройка действует только на кандидатов, у которых она задана: остальные
- * не участвуют в привязке ни при выборе роута, ни при её создании.
+ * Плательщик идентифицируется по email через Customer. Настройка действует
+ * только на кандидатов, у которых она задана.
+ *
+ * Привязка к терминалу кандидата создаётся при начале попытки через него,
+ * независимо от исхода попытки; существующая привязка сохраняет место
+ * в порядке. Привязки упорядочены по времени создания. Среди элементов одного
+ * списка RoutingRuleset.entries с одинаковым приоритетом выбирается элемент
+ * с самой ранней привязкой, поэтому следующие операции плательщика повторяют
+ * ту же последовательность попыток. Привязка элемента с target.ruleset —
+ * привязка элемента, который был бы выбран в этом RoutingRuleset.
+ *
+ * Попытка успешна, только если через неё успешно завершилась вся операция
+ * (платёж или вывод); отмена считается неуспехом.
  */
 struct RoutingAffinity {
     /** Время жизни привязки; если не задано — бессрочно. */
     1: optional RoutingAffinityTtl ttl
+    /**
+     * Число неуспешных попыток подряд, после которого привязка снимается;
+     * успешная попытка обнуляет счётчик. При следующей попытке через кандидата
+     * привязка создаётся заново, последней в порядке. Если не задано, неуспехи
+     * привязку не снимают.
+     */
+    2: optional i32 max_failures
 }
 
 /**
@@ -2645,8 +2711,8 @@ struct RoutingAffinity {
  */
 union RoutingAffinityTtl {
     /**
-     * Абсолютная отсечка: все привязки кандидата истекают в этот момент,
-     * независимо от того, когда были созданы и когда использовались.
+     * Абсолютная отсечка: все привязки к терминалу кандидата истекают в этот
+     * момент, независимо от того, когда были созданы и когда использовались.
      * Например, для плановой переразметки плательщиков по актуальным весам
      * начиная с заданной даты.
      */
@@ -2658,13 +2724,14 @@ union RoutingAffinityTtl {
      */
     2: base.Timeout since_bound
     /**
-     * Скользящий срок: истекает, если через привязку не было успешных платежей
-     * дольше since_last_use секунд (считая от last_used_at). Каждый успешный
-     * платёж продлевает срок.
+     * Скользящий срок: истекает, если через привязку не было успешных операций
+     * дольше since_last_use секунд (считая от last_used_at). Каждая успешная
+     * операция продлевает срок.
      */
     3: base.Timeout since_last_use
 }
 
+/** Deprecated: используется RoutingEntry. */
 struct RoutingCandidate {
     1: optional string description
     2: required Predicate allowed
