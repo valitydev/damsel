@@ -701,6 +701,8 @@ struct InvoicePaymentAdjustmentCashFlow {
 struct InvoicePaymentAdjustmentStatusChange {
     /** Статус, в который необходимо перевести платёж. */
     1: required InvoicePaymentStatus target_status
+    /** Ревизия для расчёта нового cash flow при переходе в captured. */
+    2: optional DataRevision domain_revision
 }
 
 /**
@@ -2270,6 +2272,7 @@ struct WithdrawalProvisionTerms {
     4: optional CashLimitSelector cash_limit
     5: optional CashFlowSelector cash_flow
     6: optional TurnoverLimitSelector turnover_limit
+    7: optional RiskScoreSelector risk_coverage
 }
 
 union CashValueSelector {
