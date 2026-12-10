@@ -616,14 +616,14 @@ struct PaymentRoute {
 struct PaymentRouteScores {
     1: optional i32 availability_condition
     2: optional i32 conversion_condition
+    3: optional i32 terminal_priority_rating
     /**
      * Ранг привязки плательщика к терминалу (см. RoutingAffinity).
      * 0 — привязки нет; чем больше значение, тем раньше была создана привязка.
-     * Поле намеренно объявлено выше приоритета и веса: привязка важнее
-     * настроек роутинга, но уступает критическим состояниям по fault detector.
+     * Поле намеренно объявлено ниже приоритета и выше пина и веса: привязка
+     * сравнивается только между элементами с одинаковым приоритетом.
      */
     9: optional i32 terminal_affinity
-    3: optional i32 terminal_priority_rating
     4: optional i32 route_pin
     5: optional i32 random_condition
     6: optional double availability

@@ -1664,6 +1664,14 @@ exception GlobalsNotFound {}
 
 exception RuleSetNotFound {}
 
+/**
+ * RoutingRuleset невозможно вычислить: условие не сводится к константе или ни один
+ * делегат из decisions не подошёл.
+ */
+exception RuleSetMisconfigured {
+    1: required string reason
+}
+
 exception TermSetHierarchyNotFound {}
 
 // Service
@@ -1819,7 +1827,8 @@ service PartyManagement {
         3: Varset varset
     )
         throws (
-            1: RuleSetNotFound ex1
+            1: RuleSetNotFound ex1,
+            2: RuleSetMisconfigured ex2
         )
 
     /* Payment institutions */
