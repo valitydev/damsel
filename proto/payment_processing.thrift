@@ -18,6 +18,8 @@ namespace erlang dmsl.payproc
 struct InvoicePaymentExplanation {
     1: optional list<InvoicePaymentRouteExplanation> explained_routes
     2: optional Varset used_varset
+    /** InvoicePaymentRouteChanged.choice последней попытки. */
+    3: optional list<RouteChoiceLevel> choice
 }
 
 struct InvoicePaymentRouteExplanation {
@@ -215,6 +217,13 @@ struct InvoicePaymentRouteChanged {
      * в customer.RecordAttempt.
      */
     7: optional i32 attempt
+    /**
+     * Ход выбора маршрута, если в нём участвовали элементы с target.ruleset.
+     * Такой выбор идёт по уровням, и scores хранит собственные оценки терминалов,
+     * а не те, с которыми они сравнивались. Первым идёт выбор в корневом
+     * RoutingRuleset, за каждым уровнем следуют уровни под ним.
+     */
+    8: optional list<RouteChoiceLevel> choice
 }
 
 /**
@@ -916,6 +925,47 @@ struct TurnoverLimitValue {
 }
 
 typedef map<domain.PaymentRoute, list<TurnoverLimitValue>> RouteLimitContext
+
+/**
+ * Выбор среди элементов одного RoutingRuleset, прошедших отбор. Элемент
+ * с target.ruleset представлен маршрутом, выбранным внутри этого RoutingRuleset:
+ * приоритет, вес и пин берутся от элемента, остальные оценки от маршрута.
+ */
+struct RouteChoiceLevel {
+    /**
+     * Элементы с target.ruleset, ведущие от корневого RoutingRuleset к этому
+     * уровню. Для корневого RoutingRuleset список пуст.
+     */
+    1: required list<RouteChoiceRuleset> path
+    2: required list<RouteChoiceOption> options
+}
+
+struct RouteChoiceOption {
+    /** Терминал элемента или маршрут, выбранный внутри его RoutingRuleset. */
+    1: required domain.PaymentRoute route
+    /** Задан для элемента с target.ruleset. */
+    2: optional RouteChoiceRuleset ruleset
+    /** Оценки, с которыми элемент сравнивался на этом уровне. */
+    3: required domain.PaymentRouteScores scores
+    4: required bool is_chosen
+}
+
+/** Элемент с target.ruleset. */
+struct RouteChoiceRuleset {
+    /** domain.RoutingEntry.target.ruleset */
+    1: required domain.RoutingRulesetRef ref
+    /** name того domain.RoutingRuleset, на который ссылается элемент */
+    2: optional string name
+    /** domain.RoutingEntry.description */
+    3: optional string description
+    /**
+     * Порядковый номер элемента в ComputedRoutingRuleset.entries, начиная с 1.
+     * Элементы с ложным условием туда не попадают, поэтому номер может не совпадать
+     * с позицией в domain.RoutingRuleset.entries. Отличает элементы, ссылающиеся
+     * на один и тот же RoutingRuleset.
+     */
+    4: required i32 entry
+}
 
 struct RouteDecisionContext {
     1:  optional bool skip_recurrent
